@@ -1,5 +1,5 @@
 # Builder stage - compile ocserv from source
-FROM alpine:3.24 AS builder
+FROM alpine:3.25 AS builder
 
 ARG OCSERV_VER="1.6.0"
 ARG OCSERV_SHA256="e7893e8781801df1ec751996005f77b7db884305b42e2c1ab41cf56c17516cca"
@@ -46,7 +46,7 @@ RUN curl --retry 5 --retry-all-errors --connect-timeout 15 -fsSL \
     meson install -C build
 
 # Runtime stage
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN apk add --no-cache \
     ca-certificates \
