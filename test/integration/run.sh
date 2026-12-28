@@ -18,8 +18,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+PROBE_IMAGE="${PROJECT}-probe"
+
 echo "=== Build images ==="
 "${COMPOSE[@]}" build
+docker build -q -t "$PROBE_IMAGE" -f "$SCRIPT_DIR/probe.Dockerfile" "$SCRIPT_DIR"
 
 echo "=== Start ocserv, extract server cert pin ==="
 "${COMPOSE[@]}" up -d ocserv
@@ -56,8 +59,8 @@ echo "=== Start proxy services ==="
 
 curl_via_proxy() {
   local proxy_url="$1" target="${2:-https://192.168.100.1}"
-  docker run --rm --network "$NET" curlimages/curl:latest \
-    -sfk --max-time 10 -x "$proxy_url" "$target" >/dev/null
+  docker run --rm --network "$NET" "$PROBE_IMAGE" \
+    curl -sfk --max-time 10 -x "$proxy_url" "$target" >/dev/null
 }
 
 # Classify BusyBox nc output without treating every exit 1 as an RST.
@@ -85,7 +88,7 @@ classify_tcp_probe() {
 # stdout: one of open | refused | timeout | error:...
 tcp_probe() {
   local host="$1" port="$2" out rc
-  out=$(docker run --rm --network "$NET" alpine:3.25 \
+  out=$(docker run --rm --network "$NET" "$PROBE_IMAGE" \
           sh -c "nc -z -v -w 3 $host $port 2>&1"; echo "rc:$?") 2>/dev/null
   rc="${out##*rc:}"
   out="${out%rc:*}"
