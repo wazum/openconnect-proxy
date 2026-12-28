@@ -60,6 +60,10 @@ def load_provider(provider_name, custom_path=None):
         return yaml.safe_load(f)
 
 
+def auth_timeout(provider):
+    return int(os.environ.get("AUTH_TIMEOUT") or provider.get("timeout", 90))
+
+
 def build_saml_url(vpn_url, protocol, provider):
     parsed = urllib.parse.urlparse(
         vpn_url if "://" in vpn_url else f"https://{vpn_url}"
@@ -252,7 +256,7 @@ def run_auth():
         sys.exit(1)
 
     provider = load_provider(provider_name, custom_config)
-    timeout = int(os.environ.get("AUTH_TIMEOUT", provider.get("timeout", 90)))
+    timeout = auth_timeout(provider)
 
     parsed = urllib.parse.urlparse(
         vpn_url if "://" in vpn_url else f"https://{vpn_url}"

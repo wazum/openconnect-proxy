@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "auth" / "saml-auth.py"
@@ -38,6 +39,12 @@ class WriteResultTest(unittest.TestCase):
 
         self.assertEqual("webvpn=SECRET-SESSION", written["cookie"])
         self.assertEqual("", stdout.getvalue())
+
+
+class AuthTimeoutTest(unittest.TestCase):
+    def test_empty_auth_timeout_falls_back_to_the_provider_timeout(self):
+        with unittest.mock.patch.dict("os.environ", {"AUTH_TIMEOUT": ""}):
+            self.assertEqual(45, saml_auth.auth_timeout({"timeout": 45}))
 
 
 if __name__ == "__main__":
