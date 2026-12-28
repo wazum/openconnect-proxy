@@ -101,14 +101,6 @@ jobs:
       - name: Run integration tests
         run: bash test/integration/run.sh
 
-      - name: Show logs on failure
-        if: failure()
-        run: docker compose -f test/integration/docker-compose.test.yml logs
-
-      - name: Tear down
-        if: always()
-        run: docker compose -f test/integration/docker-compose.test.yml down -v --remove-orphans
-
   publish:
     name: Publish Docker Image
     needs: [lint, unit-tests, build-and-scan, container-tests, integration]

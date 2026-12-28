@@ -8,6 +8,9 @@ on:
   schedule:
     - cron: '0 6 * * 1' # Every Monday 06:00 UTC
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint
@@ -101,10 +104,11 @@ jobs:
       - name: Run integration tests
         run: bash test/integration/run.sh
 
-      - name: Show logs on failure
-        if: failure()
-        run: docker compose -f test/integration/docker-compose.test.yml logs
+  auth-image:
+    name: Build Auth Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: Tear down
-        if: always()
-        run: docker compose -f test/integration/docker-compose.test.yml down -v --remove-orphans
+      - name: Build image
+        run: docker build ./auth
