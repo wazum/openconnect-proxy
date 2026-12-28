@@ -43,7 +43,7 @@ deploy:
     # Wait for tunnel to be ready
     - |
       for i in $(seq 1 30); do
-        if docker exec vpn wget -q --spider http://127.0.0.1:8888 2>/dev/null; then
+        if docker exec vpn sh -c 'ip -o link show dev tun0 2>/dev/null | grep -q "[<,]UP[,>]"'; then
           echo "VPN tunnel ready"
           break
         fi
@@ -108,7 +108,7 @@ deploy-saml:
     # Wait for tunnel to be ready
     - |
       for i in $(seq 1 30); do
-        if docker exec vpn wget -q --spider http://127.0.0.1:8888 2>/dev/null; then
+        if docker exec vpn sh -c 'ip -o link show dev tun0 2>/dev/null | grep -q "[<,]UP[,>]"'; then
           echo "VPN tunnel ready"
           break
         fi
