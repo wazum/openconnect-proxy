@@ -92,7 +92,7 @@ run () {
   fi
 
   if [ -n "$OPENCONNECT_COOKIE_FILE" ] && [ -f "$OPENCONNECT_COOKIE_FILE" ]; then
-    OPENCONNECT_COOKIE=$(jq -r '.cookie' "$OPENCONNECT_COOKIE_FILE")
+    OPENCONNECT_COOKIE=$(jq -r '.cookie // empty' "$OPENCONNECT_COOKIE_FILE")
     export OPENCONNECT_COOKIE
   fi
 

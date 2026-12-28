@@ -27,14 +27,6 @@ MOCK
   # conflicting with BATS's built-in run command
   eval "$(sed -n '/^run () {/,/^}/p' "$PROJECT_ROOT/build/entrypoint.sh" | sed 's/^run ()/vpn_run()/')"
 
-  cat > "$MOCK_DIR/jq" << 'MOCK'
-#!/bin/sh
-if [ "$1" = "-r" ] && [ "$2" = ".cookie" ]; then
-  cat "$3" | sed -n 's/.*"cookie": *"\([^"]*\)".*/\1/p'
-fi
-MOCK
-  chmod +x "$MOCK_DIR/jq"
-
   export OPENCONNECT_USER="testuser"
   export OPENCONNECT_URL="vpn.example.com"
   unset OPENCONNECT_PASSWORD
@@ -200,6 +192,17 @@ teardown() {
 
   stdin_content="$(cat "$MOCK_STDIN_FILE")"
   assert_equal "$stdin_content" "webvpn=FROM_FILE_789"
+}
+
+@test "cookie file without a cookie falls back to password auth" {
+  cookie_file="$MOCK_DIR/cookie.json"
+  echo '{"host": "vpn.example.com"}' > "$cookie_file"
+  export OPENCONNECT_COOKIE_FILE="$cookie_file"
+  export OPENCONNECT_PASSWORD="secret123"
+
+  run vpn_run
+  assert_success
+  assert_output --partial "Password detected."
 }
 
 @test "cookie takes precedence over password auth" {
