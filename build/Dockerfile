@@ -32,8 +32,8 @@ RUN apk upgrade --no-cache \
     && rm -rf /tmp/microsocks \
     && python3 -m venv /tmp/venv \
     && source /tmp/venv/bin/activate \
-    && pip install --no-cache-dir pyinstaller \
-    && pip install --no-cache-dir "vpn-slice[dnspython,setproctitle] @ git+https://github.com/dlenski/vpn-slice.git@master" \
+    && pip install --no-cache-dir pyinstaller==6.22.3 \
+    && pip install --no-cache-dir "vpn-slice[dnspython,setproctitle] @ git+https://github.com/dlenski/vpn-slice.git@da919cd0e92213613d185c4634c33766eca77a9d" \
     && pyinstaller --onefile /tmp/venv/bin/vpn-slice \
     && mv dist/vpn-slice /usr/local/bin/ \
     && deactivate \
