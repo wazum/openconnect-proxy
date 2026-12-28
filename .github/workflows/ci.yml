@@ -110,5 +110,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Build image
-        run: docker build ./auth
+      - name: Build image and test CA trust
+        run: bash test/integration/auth-ca.sh
