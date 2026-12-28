@@ -498,7 +498,9 @@ def write_result(vpn_cookies, saml_result, vpn_host, protocol, output_file):
     }
 
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
-    with open(output_file, "w") as f:
+    descriptor = os.open(output_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(descriptor, 0o600)
+    with open(descriptor, "w") as f:
         json.dump(result, f, indent=2)
 
     log(f"Cookie saved to {output_file}")
