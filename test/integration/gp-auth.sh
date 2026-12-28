@@ -58,7 +58,9 @@ saml_login() {
     "$PROJECT-auth"
 
   # --cookieonly: stop after login, the fake server has no tunnel.
-  if grep -q "\"usergroup\": \"$usergroup\"" "$WORK/auth/cookie.json" \
+  # The cookie file is root-only, so it is read through a container.
+  if docker run --rm -v "$WORK/auth:/auth:ro" "$PROJECT-probe" \
+      grep -q "\"usergroup\": \"$usergroup\"" /auth/cookie.json \
     && output="$(docker run --rm --network "$PROJECT" \
       -v "$WORK/auth:/auth:ro" \
       -e OPENCONNECT_URL="https://$HOST" -e OPENCONNECT_COOKIE_FILE=/auth/cookie.json \
