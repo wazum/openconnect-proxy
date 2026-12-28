@@ -13,6 +13,15 @@ validate_reconnect_settings() {
       return 1
       ;;
   esac
+
+  # An invalid value makes sleep fail at once, turning the retry loop into a
+  # flood of login attempts.
+  case "${RECONNECT_DELAY%[smhd]}" in
+    ''|*[!0-9]*)
+      echo "FATAL: RECONNECT_DELAY must be a number of seconds" >&2
+      return 1
+      ;;
+  esac
 }
 
 validate_reconnect_settings || exit 1
