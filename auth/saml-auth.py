@@ -498,7 +498,6 @@ def write_result(vpn_cookies, saml_result, vpn_host, protocol, output_file):
         json.dump(result, f, indent=2)
 
     log(f"Cookie saved to {output_file}")
-    print(cookie_string)
 
 
 if __name__ == "__main__":

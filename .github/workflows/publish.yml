@@ -34,6 +34,9 @@ jobs:
       - name: Run BATS tests
         run: ./test/test_helper/bats-core/bin/bats test/unit/
 
+      - name: Run Python unit tests
+        run: python3 -m unittest discover -s test/unit -p 'test_*.py'
+
   build-and-scan:
     name: Build & Security Scan
     runs-on: ubuntu-latest
