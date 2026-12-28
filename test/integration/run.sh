@@ -24,15 +24,17 @@ echo "=== Build images ==="
 echo "=== Start ocserv, extract server cert pin ==="
 "${COMPOSE[@]}" up -d ocserv
 
-wait_healthy() {
-  local container="$1" timeout="${2:-90}" t=0 s
+wait_health() {
+  local container="$1" want="$2" timeout="${3:-90}" t=0 s
   while [ "$t" -lt "$timeout" ]; do
     s="$(docker inspect --format '{{.State.Health.Status}}' "$container" 2>/dev/null || echo unknown)"
-    [ "$s" = "healthy" ] && return 0
+    [ "$s" = "$want" ] && return 0
     sleep 1; t=$((t + 1))
   done
   return 1
 }
+
+wait_healthy() { wait_health "$1" healthy "${2:-90}"; }
 
 if ! wait_healthy test-ocserv 60; then
   echo "ERROR: ocserv did not become healthy"; exit 1
@@ -138,20 +140,20 @@ echo "=== Reconnect refusal: kill openconnect, expect refusal within a few secon
 sleep 4
 assert_probe "post-disconnect HTTP port refused" test-openconnect-proxy 8888 refused
 
+echo "=== Reconnect: tunnel loss turns unhealthy, the retry recovers ==="
+if wait_health test-openconnect-proxy unhealthy 20 \
+  && wait_healthy test-openconnect-proxy 120; then
+  pass "container recovered after reconnect"
+else
+  fail "container did not go unhealthy and recover after reconnect"
+fi
+
 echo "=== Daemon-death healthcheck: kill tinyproxy, expect unhealthy ==="
-wait_healthy test-openconnect-proxy 120 || true
 "${COMPOSE[@]}" exec -T openconnect-proxy pkill tinyproxy || true
-t=0
-s=unknown
-while [ "$t" -lt 20 ]; do
-  s="$(docker inspect --format '{{.State.Health.Status}}' test-openconnect-proxy 2>/dev/null || echo unknown)"
-  [ "$s" = "unhealthy" ] && break
-  sleep 1; t=$((t + 1))
-done
-if [ "$s" = "unhealthy" ]; then
+if wait_health test-openconnect-proxy unhealthy 20; then
   pass "container reports unhealthy after tinyproxy dies"
 else
-  fail "container did not transition to unhealthy (status=$s)"
+  fail "container did not transition to unhealthy after tinyproxy died"
 fi
 
 echo "=== Graceful stop: docker stop must reach the entrypoint cleanup ==="
