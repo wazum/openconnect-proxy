@@ -3,8 +3,8 @@
 This Docker image contains an [openconnect client](http://www.infradead.org/openconnect/) (recent version with pulse/juniper support) and the [tinyproxy proxy server](https://tinyproxy.github.io/) for http/https connections (default on port 8888) and the [microsocks proxy](https://github.com/rofl0r/microsocks) for socks5 connections (default on port 8889) in a small [alpine linux](https://www.alpinelinux.org/) image (around 80 MB).
 
 ```sh
-OpenConnect version v9.12
-Using OpenSSL 3.1.8 11 Feb 2025. Features present: TPM (OpenSSL ENGINE not present), RSA software token, HOTP software token, TOTP software token, Yubikey OATH, DTLS, ESP
+OpenConnect version v9.21
+Using OpenSSL 3.5.10 1 Dec 2026. Features present: TPM (OpenSSL ENGINE not present), RSA software token, HOTP software token, TOTP software token, Yubikey OATH, DTLS, ESP
 Supported protocols: anyconnect (default), nc, gp, pulse, f5, fortinet, array
 ```
 
@@ -22,15 +22,13 @@ set the environment variables in a `.env` file:
 OPENCONNECT_URL=<gateway URL>
 OPENCONNECT_USER=<username>
 OPENCONNECT_PASSWORD=<password>
-OPENCONNECT_OPTIONS=--authgroup <VPN group> \
-	--servercert <VPN server certificate> --protocol=<Protocol> \
-	--reconnect-timeout 86400
+OPENCONNECT_OPTIONS=--authgroup <VPN group> --servercert <VPN server certificate> --protocol=<Protocol> --reconnect-timeout 86400
 VPN_SPLIT=0
 ```
 
 (available protocols, see above)
 
-_Don't use quotes around the values!_
+_Don't use quotes around the values, and keep each value on one line!_
 
 See the [openconnect documentation](https://www.infradead.org/openconnect/manual.html) for available options. 
 
@@ -46,6 +44,14 @@ Or provide a one-time MFA code directly:
 
 ```sh
 OPENCONNECT_MFA_CODE=<Multi factor authentication code>
+```
+
+When OpenConnect exits, the container waits before it reconnects. The wait
+defaults to 60 seconds; change it with a number of seconds, optionally with an
+`s`, `m`, `h` or `d` suffix:
+
+```sh
+RECONNECT_DELAY=30
 ```
 
 Automatic reconnects are unlimited by default. To cap them, set the maximum
@@ -145,6 +151,8 @@ VPN_SPLIT=1
 VPN_ROUTES=172.16.0.0/12 XXX.XXX.XXX.XXX/32
 ```
 
+# Proxy ports while the tunnel is down
+
 > [!WARNING]
 > **Behavior change:** The HTTP/SOCKS proxy ports actively refuse
 > connections (TCP RST) while the VPN tunnel is down, instead of
@@ -212,6 +220,14 @@ export https_proxy="http://127.0.0.1:8888/"
 ```
 
 composer, git (if you don't use the git+ssh protocol, see below) and others use these.
+
+To make the proxies listen on other ports inside the container, set them in
+your `.env` file and adjust the port mappings to match:
+
+```sh
+PROXY_PORT=3128
+SOCKS_PORT=1080
+```
 
 # ssh through the proxy
 
@@ -357,7 +373,8 @@ cookies:
   anyconnect: [webvpn, SVPNCOOKIE]
 ```
 
-Mount it and set `VPN_AUTH_CONFIG`:
+Mount it and set `VPN_AUTH_CONFIG` (with `docker-compose.saml.yml`, uncomment the
+provider mount and put `VPN_AUTH_CONFIG=/app/custom-provider.yaml` in your `.env`):
 
 ```sh
 docker run --rm \
@@ -383,6 +400,18 @@ docker run -it --rm --privileged \
   wazum/openconnect-proxy:latest
 ```
 
+To read the cookie from a file, set `OPENCONNECT_COOKIE_FILE` to the path of a
+JSON file with a `cookie` key, as the auth helper writes it:
+
+```sh
+docker run -it --rm --privileged \
+  -e OPENCONNECT_URL=vpn.example.com \
+  -e OPENCONNECT_COOKIE_FILE=/auth/cookie.json \
+  -v ./auth:/auth:ro \
+  -p 8888:8888 -p 8889:8889 \
+  wazum/openconnect-proxy:latest
+```
+
 ## TLS / Custom CA certificates
 
 If your VPN gateway uses a private CA or self-signed certificate, mount the CA cert into the auth container:
@@ -395,13 +424,13 @@ docker run --rm \
   your-auth-image
 ```
 
-The entrypoint automatically runs `update-ca-certificates` when certs are found in that directory.
+When `.crt` files are found in that directory, the entrypoint adds them to the system store and to the certificate store of the headless Chromium. With `docker-compose.saml.yml`, uncomment the CA mount of the `saml-auth` service.
 
 As a last resort for testing only, you can disable TLS validation entirely with `AUTH_IGNORE_TLS_ERRORS=1`. **Do not use this in production** — it exposes your IdP credentials to man-in-the-middle attacks.
 
 ## Debugging
 
-Set `AUTH_DEBUG=1` for verbose logging and screenshots saved to `/tmp/saml-step-*.png`:
+Set `AUTH_DEBUG=1` for verbose logging and screenshots saved to `/tmp/saml-step*.png`:
 
 ```sh
 docker run --rm -e AUTH_DEBUG=1 -e VPN_URL=... -v /tmp:/tmp your-auth-image
@@ -418,6 +447,7 @@ docker run --rm -e AUTH_DEBUG=1 -e VPN_URL=... -v /tmp:/tmp your-auth-image
 | `VPN_AUTH_PROVIDER` | No | Built-in preset: `microsoft` (default), `okta`, `generic` |
 | `VPN_AUTH_CONFIG` | No | Path to custom provider YAML (overrides `VPN_AUTH_PROVIDER`) |
 | `VPN_TOTP_SECRET` | No | TOTP base32 secret for MFA auto-fill |
+| `AUTH_OUTPUT_FILE` | No | Where the cookie JSON is written (default `/auth/cookie.json`) |
 | `AUTH_TIMEOUT` | No | Override provider timeout in seconds |
 | `AUTH_DEBUG` | No | Set to `1` for debug screenshots and verbose logging |
 | `AUTH_IGNORE_TLS_ERRORS` | No | Set to `1` to disable TLS validation (**testing only**) |
