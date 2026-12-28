@@ -41,6 +41,18 @@ class WriteResultTest(unittest.TestCase):
         self.assertEqual("", stdout.getvalue())
 
 
+    def test_cookie_file_is_readable_by_its_owner_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_file = Path(directory) / "cookie.json"
+            with contextlib.redirect_stderr(io.StringIO()):
+                saml_auth.write_result(
+                    {"webvpn": "SECRET-SESSION"}, {}, "vpn.example.com", "anyconnect", str(output_file)
+                )
+            mode = output_file.stat().st_mode & 0o777
+
+        self.assertEqual(0o600, mode)
+
+
 class AuthTimeoutTest(unittest.TestCase):
     def test_empty_auth_timeout_falls_back_to_the_provider_timeout(self):
         with unittest.mock.patch.dict("os.environ", {"AUTH_TIMEOUT": ""}):
