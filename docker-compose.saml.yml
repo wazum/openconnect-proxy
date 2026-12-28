@@ -8,15 +8,18 @@ services:
       - VPN_TOTP_SECRET=${VPN_TOTP_SECRET:-}
       - VPN_PROTOCOL=${VPN_PROTOCOL:-anyconnect}
       - VPN_AUTH_PROVIDER=${VPN_AUTH_PROVIDER:-microsoft}
+      - VPN_AUTH_CONFIG=${VPN_AUTH_CONFIG:-}
       - AUTH_OUTPUT_FILE=/auth/cookie.json
       - AUTH_TIMEOUT=${AUTH_TIMEOUT:-}
       - AUTH_DEBUG=${AUTH_DEBUG:-0}
+      - AUTH_IGNORE_TLS_ERRORS=${AUTH_IGNORE_TLS_ERRORS:-0}
     volumes:
       - auth-data:/auth
       # Mount corporate CA cert if your VPN uses a private CA:
       # - ./corporate-ca.crt:/usr/local/share/ca-certificates/corporate-ca.crt:ro
-      # Mount custom provider config (optional):
-      # - ./my-provider.yaml:/app/custom-provider.yaml
+      # Mount custom provider config (optional) and set
+      # VPN_AUTH_CONFIG=/app/custom-provider.yaml:
+      # - ./my-provider.yaml:/app/custom-provider.yaml:ro
 
   vpn:
     build: ./build
