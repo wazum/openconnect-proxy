@@ -96,7 +96,7 @@ run () {
     export OPENCONNECT_COOKIE
   fi
 
-  if [ -n "$VPN_SPLIT" ]; then
+  if [ -n "$VPN_SPLIT" ] && [ "$VPN_SPLIT" != "0" ]; then
     VPN_SLICE_CMD="vpn-slice ${VPN_ROUTES}"
     ALL_OPTIONS="${OPENCONNECT_OPTIONS} --script=\"${VPN_SLICE_CMD}\""
   else

@@ -271,6 +271,17 @@ teardown() {
   assert_equal "$args" "--protocol=anyconnect --script=vpn-slice 10.0.0.0/8 -u testuser --passwd-on-stdin vpn.example.com"
 }
 
+@test "VPN_SPLIT=0 leaves split routing off" {
+  export OPENCONNECT_PASSWORD="secret123"
+  export VPN_SPLIT=0
+
+  run vpn_run
+  assert_success
+
+  args="$(cat "$MOCK_ARGS_FILE")"
+  assert_equal "$args" "-u testuser --passwd-on-stdin vpn.example.com"
+}
+
 # --- Configurable ports and delay ---
 
 @test "PROXY_PORT defaults to 8888" {
