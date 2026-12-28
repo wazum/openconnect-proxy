@@ -112,3 +112,6 @@ jobs:
 
       - name: Build image and test CA trust
         run: bash test/integration/auth-ca.sh
+
+      - name: Test GlobalProtect SAML login
+        run: bash test/integration/gp-auth.sh
