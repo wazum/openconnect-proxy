@@ -13,7 +13,7 @@
 #   VPN_TOTP_SECRET  - TOTP base32 secret (masked)
 #
 # Additional variables for SAML auth:
-#   VPN_PROTOCOL     - anyconnect (default) or globalprotect
+#   VPN_PROTOCOL     - anyconnect (default) or gp (GlobalProtect)
 #   VPN_AUTH_PROVIDER - microsoft (default), okta, or generic
 
 # --- Standard auth (password + TOTP) ---

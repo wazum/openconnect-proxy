@@ -337,6 +337,20 @@ docker compose -f docker-compose.saml.yml --env-file .env up
 
 The `saml-auth` container launches headless Chromium, completes the login flow, extracts the VPN session cookie, and writes it to a shared volume. The `vpn` container then starts OpenConnect using that cookie.
 
+## GlobalProtect
+
+Set `VPN_PROTOCOL=gp` for a Palo Alto GlobalProtect gateway. The helper asks the
+portal, then the gateway, for its SAML login, completes it in the browser and
+stores the result. The VPN container passes that result to OpenConnect as a
+login for `--protocol=gp`, reporting itself as a Windows client (`--os=win`);
+add another `--os` to `OPENCONNECT_OPTIONS` to change that.
+
+- A SAML login result is valid once. When OpenConnect exits, the container
+  stops instead of reconnecting; run the auth helper again for a new session.
+- The login is tested against the fake GlobalProtect server of the OpenConnect
+  test suite, which carries no tunnel traffic. The tunnel itself is not
+  covered by the tests of this project.
+
 ## Custom provider config
 
 If the built-in presets don't work for your IdP, create a custom YAML config:
@@ -443,7 +457,7 @@ docker run --rm -e AUTH_DEBUG=1 -e VPN_URL=... -v /tmp:/tmp your-auth-image
 | `VPN_URL` | Yes | VPN gateway URL |
 | `VPN_USER` | Yes | IdP username |
 | `VPN_PASSWORD` | Yes | IdP password |
-| `VPN_PROTOCOL` | No | `anyconnect` (default) or `globalprotect` |
+| `VPN_PROTOCOL` | No | `anyconnect` (default) or `gp` (GlobalProtect) |
 | `VPN_AUTH_PROVIDER` | No | Built-in preset: `microsoft` (default), `okta`, `generic` |
 | `VPN_AUTH_CONFIG` | No | Path to custom provider YAML (overrides `VPN_AUTH_PROVIDER`) |
 | `VPN_TOTP_SECRET` | No | TOTP base32 secret for MFA auto-fill |
@@ -528,7 +542,7 @@ Configure these as **masked CI/CD variables** (Settings > CI/CD > Variables):
 | `VPN_USER` | Yes | VPN / IdP username |
 | `VPN_PASSWORD` | Yes | VPN / IdP password |
 | `VPN_TOTP_SECRET` | No | TOTP base32 secret — the example maps this to `OPENCONNECT_TOTP_SECRET` (standard) or `VPN_TOTP_SECRET` (SAML) |
-| `VPN_PROTOCOL` | No | `anyconnect` (default) or `globalprotect` |
+| `VPN_PROTOCOL` | No | `anyconnect` (default) or `gp` (GlobalProtect) |
 | `VPN_AUTH_PROVIDER` | SAML only | `microsoft` (default), `okta`, or `generic` |
 
 See [`examples/gitlab-ci.saml.yml`](examples/gitlab-ci.saml.yml) for ready-to-use job definitions covering both auth modes.
