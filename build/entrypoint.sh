@@ -102,6 +102,7 @@ run () {
   if [ -n "$OPENCONNECT_COOKIE_FILE" ] && [ -f "$OPENCONNECT_COOKIE_FILE" ]; then
     OPENCONNECT_COOKIE=$(jq -r '.cookie // empty' "$OPENCONNECT_COOKIE_FILE")
     export OPENCONNECT_COOKIE
+    # shellcheck disable=SC2034  # expanded inside eval below
     SAML_USER=$(jq -r '.user // empty' "$OPENCONNECT_COOKIE_FILE")
     SAML_USERGROUP=$(jq -r '.usergroup // empty' "$OPENCONNECT_COOKIE_FILE")
   fi
@@ -118,7 +119,8 @@ run () {
     # --os=win matches the client OS the helper used for the SAML login.
     echo "SAML login result detected. Starting OpenConnect."
     echo "$OPENCONNECT_COOKIE" | \
-    eval "openconnect --os=win ${ALL_OPTIONS} -u \"${SAML_USER}\" --usergroup=\"${SAML_USERGROUP}\" --passwd-on-stdin \"${OPENCONNECT_URL}\""
+    # SAML_USER is network input: eval must expand it, not parse it.
+    eval "openconnect --os=win ${ALL_OPTIONS} -u \"\$SAML_USER\" --usergroup=\"\$SAML_USERGROUP\" --passwd-on-stdin \"\$OPENCONNECT_URL\""
   elif [ -n "$OPENCONNECT_COOKIE" ]; then
     echo "Cookie/token detected. Starting OpenConnect with pre-authenticated session."
     echo "$OPENCONNECT_COOKIE" | \

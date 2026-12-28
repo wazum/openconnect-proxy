@@ -209,6 +209,20 @@ teardown() {
   assert_equal "$stdin_content" "SAML_RESULT"
 }
 
+@test "a SAML user name from the cookie file is never run as shell code" {
+  cookie_file="$MOCK_DIR/cookie.json"
+  printf '{"cookie": "SAML_RESULT", "user": "$(touch %s/injected)", "usergroup": "gateway:prelogin-cookie"}' \
+    "$MOCK_DIR" > "$cookie_file"
+  export OPENCONNECT_COOKIE_FILE="$cookie_file"
+
+  run vpn_run
+  assert_success
+
+  assert [ ! -e "$MOCK_DIR/injected" ]
+  args="$(cat "$MOCK_ARGS_FILE")"
+  assert_equal "$args" "--os=win -u \$(touch $MOCK_DIR/injected) --usergroup=gateway:prelogin-cookie --passwd-on-stdin vpn.example.com"
+}
+
 @test "cookie file without a cookie falls back to password auth" {
   cookie_file="$MOCK_DIR/cookie.json"
   echo '{"host": "vpn.example.com"}' > "$cookie_file"
