@@ -26,6 +26,7 @@ RUN apk upgrade --no-cache \
         iptables \
         jq \
     && git clone --depth=1 --branch v1.0.5 https://github.com/rofl0r/microsocks.git /tmp/microsocks \
+    && [ "$(git -C /tmp/microsocks rev-parse HEAD)" = "98421a21c4adc4c77c0cf3a5d650cc28ad3e0107" ] \
     && make -C /tmp/microsocks > /tmp/microsocks_build.log 2>&1 \
     && tail -n 10 /tmp/microsocks_build.log \
     && make -C /tmp/microsocks install \
