@@ -83,6 +83,17 @@ fake_openconnect() {
   assert_output --partial "MAX_RECONNECT_ATTEMPTS must be a non-negative integer"
 }
 
+@test "rejects a reconnect delay that sleep cannot use" {
+  RECONNECT_DELAY=soon run validate_reconnect_settings
+  assert_failure
+  assert_output --partial "RECONNECT_DELAY must be a number of seconds"
+}
+
+@test "accepts a reconnect delay with a unit suffix" {
+  RECONNECT_DELAY=5m run validate_reconnect_settings
+  assert_success
+}
+
 @test "entrypoint wires the configured limit into OpenConnect execution" {
   test_entrypoint="$BATS_TEST_TMPDIR/entrypoint.sh"
   system_sed="$(command -v sed)"
