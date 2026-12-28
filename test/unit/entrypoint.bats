@@ -194,6 +194,21 @@ teardown() {
   assert_equal "$stdin_content" "webvpn=FROM_FILE_789"
 }
 
+@test "cookie file with a usergroup logs in with the SAML result as password" {
+  cookie_file="$MOCK_DIR/cookie.json"
+  echo '{"cookie": "SAML_RESULT", "user": "alice@example.com", "usergroup": "gateway:prelogin-cookie"}' > "$cookie_file"
+  export OPENCONNECT_COOKIE_FILE="$cookie_file"
+  export OPENCONNECT_OPTIONS="--protocol=gp"
+
+  run vpn_run
+  assert_success
+
+  args="$(cat "$MOCK_ARGS_FILE")"
+  assert_equal "$args" "--os=win --protocol=gp -u alice@example.com --usergroup=gateway:prelogin-cookie --passwd-on-stdin vpn.example.com"
+  stdin_content="$(cat "$MOCK_STDIN_FILE")"
+  assert_equal "$stdin_content" "SAML_RESULT"
+}
+
 @test "cookie file without a cookie falls back to password auth" {
   cookie_file="$MOCK_DIR/cookie.json"
   echo '{"host": "vpn.example.com"}' > "$cookie_file"

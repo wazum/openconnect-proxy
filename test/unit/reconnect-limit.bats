@@ -83,6 +83,15 @@ fake_openconnect() {
   assert_output --partial "MAX_RECONNECT_ATTEMPTS must be a non-negative integer"
 }
 
+@test "a single-use SAML result is not submitted again" {
+  export SAML_USERGROUP="gateway:prelogin-cookie"
+
+  run run_with_retries fake_openconnect
+  assert_failure
+  assert_equal "$(cat "$ATTEMPT_FILE")" "1"
+  assert_output --partial "SAML login result cannot be reused"
+}
+
 @test "rejects a reconnect delay that sleep cannot use" {
   RECONNECT_DELAY=soon run validate_reconnect_settings
   assert_failure

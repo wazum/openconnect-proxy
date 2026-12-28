@@ -102,6 +102,8 @@ run () {
   if [ -n "$OPENCONNECT_COOKIE_FILE" ] && [ -f "$OPENCONNECT_COOKIE_FILE" ]; then
     OPENCONNECT_COOKIE=$(jq -r '.cookie // empty' "$OPENCONNECT_COOKIE_FILE")
     export OPENCONNECT_COOKIE
+    SAML_USER=$(jq -r '.user // empty' "$OPENCONNECT_COOKIE_FILE")
+    SAML_USERGROUP=$(jq -r '.usergroup // empty' "$OPENCONNECT_COOKIE_FILE")
   fi
 
   if [ -n "$VPN_SPLIT" ] && [ "$VPN_SPLIT" != "0" ]; then
@@ -111,7 +113,13 @@ run () {
     ALL_OPTIONS="$OPENCONNECT_OPTIONS"
   fi
 
-  if [ -n "$OPENCONNECT_COOKIE" ]; then
+  if [ -n "$OPENCONNECT_COOKIE" ] && [ -n "$SAML_USERGROUP" ]; then
+    # GlobalProtect takes a SAML result as a password, not as a session cookie.
+    # --os=win matches the client OS the helper used for the SAML login.
+    echo "SAML login result detected. Starting OpenConnect."
+    echo "$OPENCONNECT_COOKIE" | \
+    eval "openconnect --os=win ${ALL_OPTIONS} -u \"${SAML_USER}\" --usergroup=\"${SAML_USERGROUP}\" --passwd-on-stdin \"${OPENCONNECT_URL}\""
+  elif [ -n "$OPENCONNECT_COOKIE" ]; then
     echo "Cookie/token detected. Starting OpenConnect with pre-authenticated session."
     echo "$OPENCONNECT_COOKIE" | \
     eval "openconnect ${ALL_OPTIONS} --cookie-on-stdin \"${OPENCONNECT_URL}\""
@@ -136,6 +144,11 @@ run_with_retries() {
   reconnect_attempt=0
 
   while ! "$@"; do
+    if [ -n "$SAML_USERGROUP" ]; then
+      echo "OpenConnect exited. The SAML login result cannot be reused; run the auth helper again." >&2
+      return 1
+    fi
+
     if [ "$MAX_RECONNECT_ATTEMPTS" -gt 0 ] \
       && [ "$reconnect_attempt" -ge "$MAX_RECONNECT_ATTEMPTS" ]; then
       echo "OpenConnect exited. Maximum reconnect attempts (${MAX_RECONNECT_ATTEMPTS}) reached; exiting." >&2
