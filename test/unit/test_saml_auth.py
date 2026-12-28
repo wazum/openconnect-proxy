@@ -53,6 +53,67 @@ class WriteResultTest(unittest.TestCase):
         self.assertEqual(0o600, mode)
 
 
+class GlobalProtectWriteResultTest(unittest.TestCase):
+    def test_result_carries_what_openconnect_needs_for_a_saml_login(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_file = Path(directory) / "cookie.json"
+            with contextlib.redirect_stderr(io.StringIO()):
+                saml_auth.write_gp_result(
+                    {"user": "alice@example.com", "cookie_name": "prelogin-cookie", "cookie": "SECRET"},
+                    "gateway",
+                    "vpn.example.com",
+                    str(output_file),
+                )
+            written = json.loads(output_file.read_text())
+
+        self.assertEqual("SECRET", written["cookie"])
+        self.assertEqual("alice@example.com", written["user"])
+        self.assertEqual("gateway:prelogin-cookie", written["usergroup"])
+        self.assertEqual("gp", written["protocol"])
+
+
+class GlobalProtectPreloginTest(unittest.TestCase):
+    def test_redirect_saml_request_is_decoded_to_the_identity_provider_url(self):
+        prelogin = (
+            "<prelogin-response><status>Success</status>"
+            "<saml-auth-method>REDIRECT</saml-auth-method>"
+            "<saml-request>aHR0cHM6Ly9pZHAuZXhhbXBsZS5jb20vc3NvP2lkPTE=</saml-request>"
+            "</prelogin-response>"
+        )
+
+        self.assertEqual(
+            ("REDIRECT", "https://idp.example.com/sso?id=1"),
+            saml_auth.gp_saml_request(prelogin),
+        )
+
+
+class GlobalProtectSamlResultTest(unittest.TestCase):
+    def test_result_is_read_from_the_response_headers(self):
+        headers = {
+            "saml-auth-status": "1",
+            "saml-username": "alice@example.com",
+            "prelogin-cookie": "SECRET",
+        }
+
+        self.assertEqual(
+            {"user": "alice@example.com", "cookie_name": "prelogin-cookie", "cookie": "SECRET"},
+            saml_auth.gp_saml_result(headers, "<html></html>"),
+        )
+
+
+    def test_result_is_read_from_a_comment_when_the_headers_lack_it(self):
+        body = (
+            "<html><body>Login Successful!</body><!-- <saml-auth-status>1</saml-auth-status>"
+            "<saml-username>alice@example.com</saml-username>"
+            "<portal-userauthcookie>SECRET</portal-userauthcookie> --></html>"
+        )
+
+        self.assertEqual(
+            {"user": "alice@example.com", "cookie_name": "portal-userauthcookie", "cookie": "SECRET"},
+            saml_auth.gp_saml_result({}, body),
+        )
+
+
 class AuthTimeoutTest(unittest.TestCase):
     def test_empty_auth_timeout_falls_back_to_the_provider_timeout(self):
         with unittest.mock.patch.dict("os.environ", {"AUTH_TIMEOUT": ""}):

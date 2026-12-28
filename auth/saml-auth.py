@@ -9,7 +9,7 @@ Env vars:
     VPN_USER            - IdP username (required)
     VPN_PASSWORD        - IdP password (required)
     VPN_TOTP_SECRET     - TOTP secret for MFA auto-fill (optional)
-    VPN_PROTOCOL        - anyconnect (default) or globalprotect
+    VPN_PROTOCOL        - anyconnect (default) or gp (GlobalProtect)
     VPN_AUTH_PROVIDER   - Built-in preset: microsoft, okta, generic (default: microsoft)
     VPN_AUTH_CONFIG     - Path to custom provider YAML (overrides VPN_AUTH_PROVIDER)
     AUTH_OUTPUT_FILE    - Write cookie JSON to this path (default: /auth/cookie.json)
@@ -17,12 +17,16 @@ Env vars:
     AUTH_DEBUG          - Set to 1 for debug screenshots and verbose logging
 """
 
+import base64
 import json
 import os
 import re
+import ssl
 import sys
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import yaml
@@ -62,6 +66,69 @@ def load_provider(provider_name, custom_path=None):
 
 def auth_timeout(provider):
     return int(os.environ.get("AUTH_TIMEOUT") or provider.get("timeout", 90))
+
+
+GP_COOKIE_NAMES = ("prelogin-cookie", "portal-userauthcookie")
+
+
+def xml_tag_text(text, tag):
+    # No XML parser: this is network input and the stdlib parsers expand entities.
+    match = re.search(rf"<{tag}>([^<]*)</{tag}>", text)
+    return match.group(1).strip() if match else None
+
+
+def gp_saml_request(prelogin_xml):
+    method = xml_tag_text(prelogin_xml, "saml-auth-method")
+    request = xml_tag_text(prelogin_xml, "saml-request")
+    if not method or not request:
+        return None
+    return method, base64.b64decode(request).decode()
+
+
+def gp_saml_result(headers, body):
+    # Some gateways send the result in an HTML comment instead of headers.
+    user = headers.get("saml-username") or xml_tag_text(body, "saml-username")
+    for cookie_name in GP_COOKIE_NAMES:
+        cookie = headers.get(cookie_name) or xml_tag_text(body, cookie_name)
+        if user and cookie:
+            return {"user": user, "cookie_name": cookie_name, "cookie": cookie}
+    return None
+
+
+GP_PRELOGIN_PATHS = {
+    "portal": "/global-protect/prelogin.esp",
+    "gateway": "/ssl-vpn/prelogin.esp",
+}
+
+
+def fetch_gp_saml_request(base_url, ignore_tls):
+    data = urllib.parse.urlencode(
+        {
+            "tmp": "tmp",
+            "kerberos-support": "yes",
+            "ipv6-support": "yes",
+            "clientVer": 4100,
+            "clientos": "Windows",
+        }
+    ).encode()
+    tls = ssl._create_unverified_context() if ignore_tls else ssl.create_default_context()
+
+    for interface, path in GP_PRELOGIN_PATHS.items():
+        request = urllib.request.Request(
+            f"{base_url}{path}", data=data, headers={"User-Agent": "PAN GlobalProtect"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30, context=tls) as response:
+                saml_request = gp_saml_request(response.read().decode(errors="replace"))
+        except urllib.error.URLError as error:
+            log(f"GlobalProtect {interface} prelogin failed: {error}")
+            continue
+        if saml_request:
+            log(f"GlobalProtect {interface} requires SAML ({saml_request[0]})")
+            return (interface, *saml_request)
+
+    log("Error: neither the GlobalProtect portal nor the gateway offered a SAML login")
+    sys.exit(1)
 
 
 def build_saml_url(vpn_url, protocol, provider):
@@ -263,14 +330,13 @@ def run_auth():
     )
     vpn_host = parsed.hostname or vpn_url
 
-    saml_url = build_saml_url(vpn_url, protocol, provider)
+    is_gp = protocol in ("gp", "globalprotect")
     cookie_names = provider.get("cookies", {}).get(
         protocol, provider.get("cookies", {}).get("anyconnect", [])
     )
 
     log(f"Provider: {provider.get('name', provider_name)}")
     log(f"VPN host: {vpn_host} | Protocol: {protocol}")
-    log(f"SAML URL: {saml_url}")
     log(f"Timeout: {timeout}s")
 
     ignore_tls = os.environ.get("AUTH_IGNORE_TLS_ERRORS", "0") == "1"
@@ -279,7 +345,18 @@ def run_auth():
         log("Your credentials will be sent without verifying server certificates.")
         log("Only use this for testing or if you have mounted a custom CA certificate.")
 
-    saml_result = {"saml_response": None, "prelogin_cookie": None}
+    gp_interface = None
+    saml_form = None
+    if is_gp:
+        gp_interface, method, payload = fetch_gp_saml_request(
+            f"{parsed.scheme}://{parsed.netloc}", ignore_tls
+        )
+        saml_url, saml_form = (None, payload) if method == "POST" else (payload, None)
+    else:
+        saml_url = build_saml_url(vpn_url, protocol, provider)
+    log(f"SAML URL: {saml_url or '(form sent by the gateway)'}")
+
+    saml_result = {"saml_response": None, "prelogin_cookie": None, "gp": None}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -313,6 +390,10 @@ def run_auth():
                 return
             try:
                 headers = response.headers
+                if is_gp and not saml_result["gp"]:
+                    saml_result["gp"] = gp_saml_result(headers, "") or gp_saml_result(
+                        headers, response.text()
+                    )
                 if "prelogin-cookie" in headers:
                     saml_result["prelogin_cookie"] = headers["prelogin-cookie"]
                     debug("Captured prelogin-cookie from response header")
@@ -326,7 +407,10 @@ def run_auth():
         log("Opening SAML portal...")
         for wait_until in ["domcontentloaded", "load", "networkidle"]:
             try:
-                page.goto(saml_url, timeout=60000, wait_until=wait_until)
+                if saml_form:
+                    page.set_content(saml_form, timeout=60000, wait_until=wait_until)
+                else:
+                    page.goto(saml_url, timeout=60000, wait_until=wait_until)
                 break
             except Exception as e:
                 debug(f"goto with wait_until={wait_until} failed: {e}")
@@ -338,7 +422,7 @@ def run_auth():
         time.sleep(1)
 
         # Check if already authenticated (cached session)
-        if is_vpn_url(page.url, vpn_host):
+        if not is_gp and is_vpn_url(page.url, vpn_host):
             vpn_cookies = extract_cookies(context, vpn_host, cookie_names)
             if vpn_cookies or saml_result["saml_response"] or saml_result["prelogin_cookie"]:
                 log("Already authenticated (cached session)")
@@ -356,9 +440,13 @@ def run_auth():
         step = 0
 
         while time.time() < deadline:
-            if saml_result["saml_response"] or saml_result["prelogin_cookie"]:
+            if is_gp:
+                # Not URL-based: the identity provider may be on the gateway's own host.
+                if saml_result["gp"]:
+                    break
+            elif saml_result["saml_response"] or saml_result["prelogin_cookie"]:
                 break
-            if is_vpn_url(page.url, vpn_host):
+            elif is_vpn_url(page.url, vpn_host):
                 break
 
             progressed = False
@@ -399,7 +487,8 @@ def run_auth():
                         log("Filled password")
                         click_button(page, buttons.get("sign_in", {}))
                         try:
-                            pass_field.press("Enter")
+                            # Short timeout: the click may already have submitted the form.
+                            pass_field.press("Enter", timeout=2000)
                         except Exception:
                             pass
                     except Exception as e:
@@ -470,6 +559,13 @@ def run_auth():
         vpn_cookies = extract_cookies(context, vpn_host, cookie_names)
         browser.close()
 
+    if is_gp:
+        if not saml_result["gp"]:
+            log("Error: the GlobalProtect SAML login did not return a result")
+            log("Tips: set AUTH_DEBUG=1 for screenshots, or try VPN_AUTH_PROVIDER=generic")
+            sys.exit(1)
+        return write_gp_result(saml_result["gp"], gp_interface, vpn_host, output_file)
+
     return write_result(vpn_cookies, saml_result, vpn_host, protocol, output_file)
 
 
@@ -497,6 +593,24 @@ def write_result(vpn_cookies, saml_result, vpn_host, protocol, output_file):
         "protocol": protocol,
     }
 
+    write_json(result, output_file)
+
+
+def write_gp_result(gp_result, interface, vpn_host, output_file):
+    write_json(
+        {
+            "cookie": gp_result["cookie"],
+            "user": gp_result["user"],
+            "usergroup": f"{interface}:{gp_result['cookie_name']}",
+            "host": vpn_host,
+            "timestamp": int(time.time()),
+            "protocol": "gp",
+        },
+        output_file,
+    )
+
+
+def write_json(result, output_file):
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
     descriptor = os.open(output_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.fchmod(descriptor, 0o600)

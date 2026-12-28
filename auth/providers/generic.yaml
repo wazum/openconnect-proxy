@@ -6,7 +6,6 @@ name: Generic SAML/SSO
 
 saml_paths:
   anyconnect: "/+CSCOE+/saml/sp/login"
-  globalprotect: "/global-protect/prelogin.esp"
 
 fields:
   username:
@@ -93,8 +92,6 @@ cookies:
     - webvpn
     - webvpnc
     - SVPNCOOKIE
-  globalprotect:
-    - portal-userauthcookie
     - portal-prelogonuserauthcookie
     - prelogin-cookie
 
