@@ -154,5 +154,14 @@ else
   fail "container did not transition to unhealthy (status=$s)"
 fi
 
+echo "=== Graceful stop: docker stop must reach the entrypoint cleanup ==="
+docker stop --time 10 test-openconnect-proxy >/dev/null
+code="$(docker inspect --format '{{.State.ExitCode}}' test-openconnect-proxy)"
+if [ "$code" != "137" ] && docker logs test-openconnect-proxy 2>&1 | grep -q "Shutting down…"; then
+  pass "container shut down cleanly (exit code $code)"
+else
+  fail "container was killed or skipped cleanup (exit code $code)"
+fi
+
 echo "=== Results: $PASSED passed, $FAILED failed ==="
 [ "$FAILED" -eq 0 ]

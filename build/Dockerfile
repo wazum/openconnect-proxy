@@ -21,6 +21,7 @@ RUN apk upgrade --no-cache \
         oath-toolkit-oathtool \
         nettle \
         openconnect \
+        tini \
         tinyproxy \
         iptables \
         jq \
@@ -53,4 +54,5 @@ COPY --chmod=755 tunnel-gate.sh /usr/local/bin/tunnel-gate.sh
 EXPOSE 8888 8889
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
     CMD ["sh", "-c", "ip -o link show dev \"${TUNNEL_GATE_INTERFACE:-tun0}\" 2>/dev/null | grep -Eq '[<,]UP[,>]' && ss -lnt \"sport = :${PROXY_PORT:-8888}\" | grep -q LISTEN && ss -lnt \"sport = :${SOCKS_PORT:-8889}\" | grep -q LISTEN"]
-ENTRYPOINT ["/usr/local/bin/fix-dns", "/entrypoint.sh"]
+# tini -g signals the whole group; the shell defers its TERM trap behind openconnect.
+ENTRYPOINT ["/sbin/tini", "-g", "--", "/usr/local/bin/fix-dns", "/entrypoint.sh"]
